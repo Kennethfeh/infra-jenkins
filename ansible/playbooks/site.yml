@@ -1,0 +1,8 @@
+- name: Configure Jenkins controller
+  hosts: component_jenkins_controller
+  become: yes
+  roles:
+    - common
+    - java
+    - jenkins
+    - jenkins_jcasc

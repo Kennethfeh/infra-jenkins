@@ -1,0 +1,74 @@
+- name: Read admin password from SSM
+  ansible.builtin.command: >
+    aws ssm get-parameter
+    --name /jenkins/dev/admin-password
+    --with-decryption
+    --region ap-northeast-2
+    --query Parameter.Value --output text
+  register: admin_password_result
+  changed_when: false
+
+- name: Read GitHub token from SSM
+  ansible.builtin.command: >
+    aws ssm get-parameter
+    --name /jenkins/dev/github-token
+    --with-decryption
+    --region ap-northeast-2
+    --query Parameter.Value --output text
+  register: github_token_result
+  changed_when: false
+
+- name: Drop secrets into Jenkins systemd environment
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/jenkins.service.d/secrets.conf
+    mode: "0600"
+    owner: root
+    content: |
+      [Service]
+      Environment="ADMIN_PASSWORD={{ admin_password_result.stdout }}"
+      Environment="GITHUB_TOKEN={{ github_token_result.stdout }}"
+  no_log: true
+  notify: restart jenkins
+
+- name: Create JCasC config directory
+  ansible.builtin.file:
+    path: /etc/jenkins
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0755"
+
+- name: Copy plugin list
+  ansible.builtin.copy:
+    src: plugins.txt
+    dest: /etc/jenkins/plugins.txt
+    owner: jenkins
+    group: jenkins
+    mode: "0644"
+
+- name: Copy JCasC config
+  ansible.builtin.template:
+    src: jenkins.yaml.j2
+    dest: /etc/jenkins/jenkins.yaml
+    owner: jenkins
+    group: jenkins
+    mode: "0640"
+  notify: restart jenkins
+
+- name: Install Jenkins plugin CLI
+  ansible.builtin.get_url:
+    url: https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download/2.13.0/jenkins-plugin-manager-2.13.0.jar
+    dest: /usr/local/bin/jenkins-plugin-manager.jar
+    mode: "0644"
+
+- name: Install plugins via plugin CLI
+  ansible.builtin.command: >
+    java -jar /usr/local/bin/jenkins-plugin-manager.jar
+    --war /usr/share/java/jenkins.war
+    --plugin-file /etc/jenkins/plugins.txt
+    --plugin-download-directory /var/lib/jenkins/plugins
+    --verbose
+  args:
+    creates: /var/lib/jenkins/plugins/configuration-as-code.jpi
+  become_user: jenkins
+  notify: restart jenkins

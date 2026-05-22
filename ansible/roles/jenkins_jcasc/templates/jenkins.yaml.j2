@@ -1,0 +1,116 @@
+# {{ ansible_managed }}
+
+jenkins:
+  systemMessage: "Managed by JCasC. Do not edit through the UI."
+
+  numExecutors: 0
+  mode: EXCLUSIVE
+
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          password: "${ADMIN_PASSWORD}"
+
+  authorizationStrategy:
+    globalMatrix:
+      permissions:
+        - "Overall/Administer:admin"
+        - "Overall/Read:authenticated"
+
+  remotingSecurity:
+    enabled: true
+
+  clouds:
+    - amazonEC2:
+        name: "ec2-spot-agents"
+        region: "ap-northeast-2"
+        useInstanceProfileForCredentials: true
+        templates:
+          - description: "Linux build agent"
+            ami: "{{ agent_ami_id }}"
+            type: "T3Large"
+            ebsOptimized: true
+            useEphemeralDevices: false
+            connectionStrategy: "PRIVATE_IP"
+            associatePublicIp: false
+            subnetId: "{{ agent_subnet_ids }}"
+            securityGroups: "{{ agent_security_group_id }}"
+            remoteFS: "/home/ubuntu"
+            remoteAdmin: "ubuntu"
+            iamInstanceProfile: ""
+            labelString: "linux docker"
+            mode: "EXCLUSIVE"
+            numExecutors: 2
+            idleTerminationMinutes: 5
+            initScript: |
+              set -e
+              sudo apt-get update
+              sudo apt-get install -y openjdk-17-jdk-headless docker.io git
+              sudo usermod -aG docker ubuntu
+              sudo systemctl enable --now docker
+            spotConfig:
+              spotMaxBidPrice: "0.05"
+              fallbackToOndemand: true
+
+unclassified:
+  location:
+    url: "https://{{ alb_dns }}"
+    adminAddress: "you@example.com"
+
+  prometheusConfiguration:
+    path: "prometheus"
+    defaultNamespace: "jenkins"
+
+  thinBackup:
+    backupPath: "/var/lib/jenkins/backups"
+    fullBackupSchedule: "0 3 * * 0"
+    diffBackupSchedule: "0 3 * * 1-6"
+    nrMaxStoredFull: 4
+    cleanupDiff: true
+
+  globalLibraries:
+    libraries:
+      - name: "platform"
+        defaultVersion: "main"
+        retriever:
+          modernSCM:
+            scm:
+              git:
+                remote: "https://github.com/{{ github_owner }}/jenkins-shared-library.git"
+                credentialsId: "github-token"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: "github-token"
+              username: "{{ github_user }}"
+              password: "${GITHUB_TOKEN}"
+              description: "GitHub PAT for cloning"
+
+jobs:
+  - script: >
+      multibranchPipelineJob('service-api') {
+        branchSources {
+          github {
+            id('service-api')
+            scanCredentialsId('github-token')
+            repoOwner('{{ github_owner }}')
+            repository('service-api')
+          }
+        }
+        orphanedItemStrategy {
+          discardOldItems {
+            numToKeep(20)
+          }
+        }
+        triggers {
+          periodicFolderTrigger {
+            interval('5m')
+          }
+        }
+      }

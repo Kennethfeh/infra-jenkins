@@ -1,0 +1,36 @@
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: yes
+    cache_valid_time: 3600
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - unzip
+      - jq
+      - awscli
+      - python3-pip
+    state: present
+
+- name: Format the data volume if needed
+  community.general.filesystem:
+    fstype: ext4
+    dev: /dev/nvme1n1
+  # Nitro renames /dev/sdf to /dev/nvme1n1; old playbooks targeting /dev/sdf fail silently.
+
+- name: Ensure /var/lib/jenkins exists
+  ansible.builtin.file:
+    path: /var/lib/jenkins
+    state: directory
+    mode: "0755"
+
+- name: Mount data volume on /var/lib/jenkins
+  ansible.posix.mount:
+    path: /var/lib/jenkins
+    src: /dev/nvme1n1
+    fstype: ext4
+    opts: defaults,nofail
+    state: mounted

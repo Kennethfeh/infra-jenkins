@@ -1,0 +1,6 @@
+agent_ami_id: ""
+agent_subnet_ids: ""
+agent_security_group_id: ""
+alb_dns: ""
+github_user: "{{ lookup('env', 'GITHUB_USER') }}"
+github_owner: "{{ lookup('env', 'GITHUB_USER') }}-platform"

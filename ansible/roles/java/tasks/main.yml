@@ -1,0 +1,5 @@
+- name: Install Eclipse Temurin JDK 17
+  ansible.builtin.apt:
+    name: openjdk-17-jdk-headless
+    state: present
+    update_cache: yes
